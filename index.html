@@ -575,21 +575,21 @@
 </div>
 
 <!-- QR & FACE SCANNER MODAL -->
-<div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-950\/90 flex items-center justify-center p-3">
-  <div class="w-full max-w-md bg-slate-900 text-white rounded-2xl border border-slate-700 overflow-hidden">
-    <div class="px-3.5 py-2.5 bg-slate-800 flex items-center justify-between gap-2">
-      <div>
-        <h3 id="qr-title" class="text-xs font-extrabold">Fast QR &amp; Face Scanner</h3>
-        <p class="text-[10px] text-emerald-300">3 Beeps: Valid | Duplicate (Blocked) | Invalid</p>
+<div id="qr-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3" style="background:rgba(2,6,23,0.92);">
+  <div class="w-full max-w-md bg-slate-900 text-white rounded-2xl border border-slate-700 overflow-hidden flex flex-col" style="max-height:92dvh;">
+    <div class="px-3.5 py-2.5 bg-slate-800 flex items-center justify-between gap-2 shrink-0" style="position:relative;z-index:20;">
+      <div class="min-w-0">
+        <h3 id="qr-title" class="text-xs font-extrabold truncate">Fast QR &amp; Face Scanner</h3>
+        <p class="text-[10px] text-emerald-300 truncate">3 Beeps: Valid | Duplicate (Blocked) | Invalid</p>
       </div>
-      <div class="flex gap-1">
+      <div class="flex gap-1 shrink-0">
         <button type="button" id="qr-pause-btn" data-action="toggle-scan-pause" class="px-2 py-1 rounded-lg bg-emerald-600 text-xs font-bold text-white">Live</button>
         <button type="button" data-action="flip-cam" class="px-2 py-1 rounded-lg bg-slate-700 text-xs font-bold text-white">Flip</button>
         <button type="button" data-action="close-scanner" class="px-2 py-1 rounded-lg bg-rose-600 text-xs font-bold text-white">Close</button>
       </div>
     </div>
 
-    <div class="px-3 pt-2 grid grid-cols-2 gap-1.5">
+    <div class="px-3 pt-2 grid grid-cols-2 gap-1.5 shrink-0">
       <select id="qr-scope" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-white">
         <option value="all">All School (Students + Staff)</option>
         <option value="student">Students Only</option>
@@ -601,10 +601,10 @@
       </select>
     </div>
 
-    <div class="relative bg-black aspect-[4\/3] mt-2 overflow-hidden">
-      <video id="qr-video" class="w-full h-full object-cover" playsinline autoplay muted></video>
+    <div class="relative bg-black mt-2 overflow-hidden shrink-0" style="width:100%;height:260px;max-height:42dvh;">
+      <video id="qr-video" style="width:100%;height:100%;object-fit:cover;display:block;" playsinline autoplay muted></video>
       <canvas id="qr-canvas" class="hidden"></canvas>
-      <div id="qr-err" class="hidden absolute inset-0 bg-slate-900\/95 p-5 flex flex-col items-center justify-center text-center">
+      <div id="qr-err" class="hidden absolute inset-0 p-4 flex flex-col items-center justify-center text-center" style="background:rgba(15,23,42,0.95);z-index:10;">
         <p class="text-rose-400 font-extrabold text-sm mb-1">Camera Permission Denied / Unavailable</p>
         <p id="qr-err-msg" class="text-xs text-slate-300 mb-3">Open via HTTPS or localhost, allow camera in Android WebView/Chrome settings, then tap Retry.</p>
         <button type="button" data-action="retry-cam" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-bold text-white">Retry Camera</button>
@@ -2408,22 +2408,40 @@ window.PPHSQRErrorCorrectLevel=__qrLoad('QRErrorCorrectLevel');
   // Shared download helper for CSV templates, CSV exports and JSON backups.
   // Uses a Blob URL so downloads work in modern desktop and Android browsers.
   function downloadBlob(filename, mimeType, content) {
+    const safeName = String(filename || 'download');
+    const safeMime = mimeType || 'application/octet-stream';
     try {
-      const blob = content instanceof Blob ? content : new Blob([content], { type: mimeType || 'application/octet-stream' });
+      const blob = content instanceof Blob ? content : new Blob([content], { type: safeMime });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = String(filename || 'download');
+      link.download = safeName;
+      link.rel = 'noopener';
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setTimeout(() => {
+        try { link.remove(); } catch (e) {}
+        try { URL.revokeObjectURL(url); } catch (e) {}
+      }, 60000);
       return true;
     } catch (err) {
-      console.error('Download failed:', err);
-      showToast('Download start nahi ho saka. Browser download permission check karein.');
-      return false;
+      try {
+        const text = typeof content === 'string' ? content : '';
+        const dataUrl = 'data:' + safeMime + ',' + encodeURIComponent(text);
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = safeName;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => { try { link.remove(); } catch (e) {} }, 5000);
+        return true;
+      } catch (err2) {
+        console.error('Download failed:', err, err2);
+        showToast('Download start nahi ho saka. Browser download permission check karein.');
+        return false;
+      }
     }
   }
 
@@ -2431,7 +2449,7 @@ window.PPHSQRErrorCorrectLevel=__qrLoad('QRErrorCorrectLevel');
     const hdr = ['ID', 'Roll', 'Role', 'Name', 'Name_UR', 'Father', 'Class', 'Section', 'Blood', 'CNIC', 'Phone', 'Fee_Salary', 'Paid', 'DOB', 'Age', 'Admission_Date', 'Joining_Date'];
     const rows = DB.members.map(m => [m.id, m.roll, m.role, m.name, m.nameUr, m.father, m.className, m.section, m.blood, m.cnic, m.phone, m.amt, m.paid ? 'Paid' : 'Pending', m.dob || '', m.dob ? calcAge(m.dob) : '', m.admissionDate || '', m.joiningDate || '']);
     const csv = [hdr, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-    downloadBlob(`paragon-members-${todayStr()}.csv`, 'text/csv;charset=utf-8;', csv);
+    downloadBlob(`paragon-members-${todayStr()}.csv`, 'text/csv;charset=utf-8', '\uFEFF' + csv);
     showToast('CSV exported');
   }
 
