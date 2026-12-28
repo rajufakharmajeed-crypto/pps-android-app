@@ -71,27 +71,26 @@ jobs:
 
               if "REQUEST_CAMERA_PERMISSION" not in code:
                   pkg_line = "package com.pps.software;"
-                  imports = """
-import android.Manifest;
-import android.content.pm.PackageManager;
-import android.os.Bundle;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
-"""
+                  imports = (
+                      "\nimport android.Manifest;"
+                      "\nimport android.content.pm.PackageManager;"
+                      "\nimport android.os.Bundle;"
+                      "\nimport androidx.core.app.ActivityCompat;"
+                      "\nimport androidx.core.content.ContextCompat;\n"
+                  )
                   if pkg_line in code:
                       code = code.replace(pkg_line, pkg_line + imports, 1)
 
-                  hook = """
-  private static final int REQUEST_CAMERA_PERMISSION = 1001;
-
-  @Override
-  public void onCreate(Bundle savedInstanceState) {
-    super.onCreate(savedInstanceState);
-    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-      ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
-    }
-  }
-"""
+                  hook = (
+                      "\n  private static final int REQUEST_CAMERA_PERMISSION = 1001;\n"
+                      "  @Override\n"
+                      "  public void onCreate(Bundle savedInstanceState) {\n"
+                      "    super.onCreate(savedInstanceState);\n"
+                      "    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {\n"
+                      "      ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);\n"
+                      "    }\n"
+                      "  }\n"
+                  )
                   idx = code.rfind("}")
                   if idx != -1:
                       code = code[:idx] + hook + code[idx:]
