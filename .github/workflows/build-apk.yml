@@ -1,0 +1,143 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Python & Pillow
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install pillow
+
+      - name: Initialize Project & Install Capacitor
+        run: |
+          mkdir www
+          cp index.html www/
+          if [ -f logo.png ]; then cp logo.png www/; fi
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "PPS Software" "com.pps.software" --web-dir=www
+          npx cap add android
+
+      - name: Configure Camera Permissions & Runtime Prompt
+        run: |
+          python3 - <<'EOF'
+          import os, re
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              manifest = f.read()
+
+          perms = [
+              '<uses-permission android:name="android.permission.CAMERA" />',
+              '<uses-permission android:name="android.permission.INTERNET" />',
+              '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+              '<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />',
+          ]
+          for p in perms:
+              if p not in manifest:
+                  manifest = manifest.replace("<application", p + "\n\n    <application", 1)
+
+          if 'android:usesCleartextTraffic="true"' not in manifest:
+              manifest = manifest.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(manifest)
+
+          main_activity = "android/app/src/main/java/com/pps/software/MainActivity.java"
+          if os.path.exists(main_activity):
+              with open(main_activity, "r", encoding="utf-8") as f:
+                  code = f.read()
+
+              if "REQUEST_CAMERA_PERMISSION" not in code:
+                  imports = """
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+"""
+                  code = re.sub(r'(package\s+com\.pps\.software;\s*)', r'\1' + imports, code, count=1)
+
+                  hook = """
+  private static final int REQUEST_CAMERA_PERMISSION = 1001;
+
+  @Override
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+      ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
+    }
+  }
+"""
+                  idx = code.rfind("}")
+                  if idx != -1:
+                      code = code[:idx] + hook + code[idx:]
+
+              with open(main_activity, "w", encoding="utf-8") as f:
+                  f.write(code)
+          EOF
+
+      - name: Generate App Icons from logo.png
+        run: |
+          if [ -f logo.png ]; then
+            python3 - <<'EOF'
+            from PIL import Image
+            import os
+
+            src = Image.open("logo.png").convert("RGBA")
+            size = max(src.size)
+            canvas = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+            offset = ((size - src.width) // 2, (size - src.height) // 2)
+            canvas.paste(src, offset, src)
+
+            sizes = {
+                "mipmap-mdpi": 48,
+                "mipmap-hdpi": 72,
+                "mipmap-xhdpi": 96,
+                "mipmap-xxhdpi": 144,
+                "mipmap-xxxhdpi": 192,
+            }
+
+            res_base = "android/app/src/main/res"
+            for folder, px in sizes.items():
+                out_dir = os.path.join(res_base, folder)
+                os.makedirs(out_dir, exist_ok=True)
+                resized = canvas.resize((px, px), Image.Resampling.LANCZOS)
+                resized.convert("RGB").save(os.path.join(out_dir, "ic_launcher.png"))
+                resized.save(os.path.join(out_dir, "ic_launcher_round.png"))
+                resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+            EOF
+          fi
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pps-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
